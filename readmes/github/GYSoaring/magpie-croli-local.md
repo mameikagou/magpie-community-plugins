@@ -1,6 +1,18 @@
 # Croli 本地路由 Croli Local
 
-[Magpie](https://usemagpie.ai/) 供应商插件：把正在运行的 Croli 桌面版本地 OpenAI 兼容接口接入 Magpie。
+[Magpie](https://usemagpie.ai/) 供应商插件：把 Croli 桌面版里更受关注的海外模型——**GPT-6.1 Sol、Claude Opus 5.5、GPT-5.6 Sol、Claude Sonnet 5.5**——放到模型选择列表前面。
+
+插件自动发现正在运行的 Croli 本机兼容接口，不把设备路由或 API Key 写进仓库。
+
+## 默认模型顺序
+
+1. GPT-6.1 Sol
+2. Claude Opus 5.5
+3. GPT-5.6 Sol
+4. Claude Sonnet 5.5
+5. DeepSeek V4.1 Flash
+
+`gpt-5.6-luna` 当前在上游可能返回 HTTP 500，默认隐藏，可在插件选项中开启。
 
 ## 功能
 
