@@ -216,15 +216,18 @@ magpie plugin options magpie-plugin-xingchi '{"userAgent":"claude"}'
 
 ### 1. User-Agent 白名单
 
-网关按 UA 的**第一段**（`/` 之前）判定客户端。实测规则：
+网关按 UA 判定客户端，并对 Codex 和 OpenCode 检查最低版本。实测规则：
 
-- 只看第一段，版本号不参与校验（`opencode/任意版本` 都放行，`zzz/1.0` 被拒）；
+- Codex CLI 需 `>= 0.150`，OpenCode 需 `>= 2.0`；
 - 大小写不敏感（`OPENCODE/1.0` 与 `opencode/1.0` 都放行）；
 - 必须是 `<token>/…` 的形式，单独的 `opencode` 被拒。
 
-实测放行的 token：
+星驰当前提示支持 Codex Desktop / Codex CLI（CLI 版本需 `>= 0.150`），以及 OpenCode
+（需 `>= 2.0`）。Codex CLI 的请求标识使用 `codex_cli_rs/<版本>`，插件会保留该 UA。
 
-`claude-cli`、`claude-code`、`opencode`、`omp`、`pi`、`cline`、`cursor`、`trae`、
+已确认的客户端 token：
+
+`claude-cli`、`claude-code`、`codex_cli_rs`、`opencode`、`omp`、`pi`、`cline`、`cursor`、`trae`、
 `qoder`、`minis`、`zcode`、`hermes`、`hermes-agent`、`workbuddy`、
 `deepseek-harness`、`kilo-code`、`roo-code`
 
@@ -233,9 +236,6 @@ magpie plugin options magpie-plugin-xingchi '{"userAgent":"claude"}'
 ```json
 {"error":{"code":"client_not_allowed","message":"本站仅支持编程客户端使用：…"}}
 ```
-
-网关自报的支持列表（Codex、Kilo、Roo、Copilot、Grok）与实际放行集**不一致**：
-`codex_cli_rs`、`kilo`、`roo`、`copilot`、`grok-cli` 实测都被 403 拒绝。
 
 #### 选 UA
 
@@ -247,13 +247,16 @@ magpie plugin options magpie-plugin-xingchi '{"userAgent":"claude"}'
 
 # 或完整的 UA 字符串
 magpie plugin options magpie-plugin-xingchi '{"userAgent":"claude-cli/2.1.327 (external, cli)"}'
+
+# Codex CLI（下面的版本号应和本机 `codex --version` 一致）
+magpie plugin options magpie-plugin-xingchi '{"userAgent":"codex_cli_rs/0.177.4"}'
 ```
 
 可用预设：
 
 | 预设 | 实际发送的 UA |
 | --- | --- |
-| `opencode`（默认） | `opencode/1.19.6` |
+| `opencode`（默认） | `opencode/2.5.0` |
 | `claude` | `claude-cli/2.1.327 (external, cli)` |
 | `cline` | `Cline/3.0.74` |
 | `cursor` | `Cursor/1.0.3` |
@@ -262,15 +265,34 @@ magpie plugin options magpie-plugin-xingchi '{"userAgent":"claude-cli/2.1.327 (e
 | `kilo` | `kilo-code/7.8.27` |
 | `roo` | `Roo-Code/3.0.0` |
 
-每个预设的客户端名和版本号都取自该客户端自己（npm 上的当前版本 /
-客户端自己的 UA 构造代码），不是随手编的。
+其他预设的客户端名和版本格式来自各客户端自己的 UA 构造方式。当前本机 Codex CLI 为
+`0.177.4`，可按 `codex --version` 的结果填写实际版本。
 
 不选时的行为：
 
 - 上游 agent 自带的 UA 若在白名单里就**原样保留**（例如 Claude Code 的
-  `claude-cli/2.1.327 (external, cli)`），网关看到的仍是真实客户端；
-- 否则替换成默认的 `opencode/1.19.6`；
+  `claude-cli/2.1.327 (external, cli)` 或 Codex CLI 的 `codex_cli_rs/0.177.4`），网关看到的仍是真实客户端；
+- 否则替换成默认的 `opencode/2.5.0`，满足网关要求的最低版本；
 - 若选中的 UA 被网关 403 拒绝（`client_not_allowed`），插件自动用默认 UA 重试一次。
+
+#### 默认 UA 会被单独拉黑
+
+白名单和版本号都满足，不等于放行：上游会按具体 UA 字符串拦截。2026-12-14 实测同一个
+`gpt-6.3-astra` 请求，只改 UA：
+
+| UA | 结果 |
+| --- | --- |
+| `opencode/2.4.5`（当时的默认值） | 403「仅支持最新交互式官方编程客户端使用…」 |
+| `opencode/2.5.0` | 200 |
+| `deepseek-harness/0.4.4` | 200 |
+| `Cursor/1.0.3` | 200 |
+
+所以默认值不能长期钉在一个版本上：`opencode/2.4.5` 被拦后，所有走默认 UA 的模型请求
+都会 403。当前默认值已提到 `opencode/2.5.0`（见 issue #13 的实测定位）。
+自选 `userAgent` 时请挑一个当前实测可用的新版本，不要沿用旧版本号。
+
+注意：`insufficient dedicated balance for this group` 也是 403，但那是分组专属额度为 0，
+换 UA 无解，与客户端门禁无关。
 
 Claude 模型走 Anthropic Messages。星驰只放行系统提示里带 Claude Code 身份的 Claude 请求
 （实测与 UA、请求头无关），所以发往星驰的 Claude 请求如果没有带，插件会在 Messages 的
@@ -509,6 +531,7 @@ bun test tests/history-reasoning.test.mjs tests/history-reasoning-loader.test.mj
 
 | 选项 | 默认值 | 用途 |
 | --- | --- | --- |
+| `userAgent` | 未设置 | 指定上游客户端 UA。支持 UA 预设名或完整字符串；留空时保留识别到的 Codex / OpenCode UA，其他 UA 回退到 `opencode/2.5.0`。 |
 | `historyPacking` | `true` | 合并较早的可读历史，排除文本归档中的不透明推理密文；无需 Codex 钩子。 |
 | `presetTurnLimits` | `true` | 缺少模型回复预算时，超过 95 个模型条目就尝试提前封装；需要开启 `historyPacking`。 |
 | `codexAutoHandoff` | `false` | 通过下方的 Codex 钩子自动创建续接会话。 |
