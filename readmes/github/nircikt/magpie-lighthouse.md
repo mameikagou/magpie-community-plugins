@@ -1,11 +1,11 @@
 # magpie-lighthouse
 
-> `0.2.9` · provider id：`lighthouse`
+> `0.2.12` · provider id：`lighthouse`
 
 腾讯云 Lighthouse AI 的非官方 magpie / OpenCode 插件，支持扫码登录、自动续期和 9 个模型。与腾讯云官方无关。
 
 ```powershell
-magpie plugin add github:nircikt/magpie-lighthouse#0.2.9
+magpie plugin add github:nircikt/magpie-lighthouse#0.2.12
 magpie plugin login lighthouse
 magpie provider on lighthouse
 magpie provider test lighthouse
@@ -53,9 +53,16 @@ Hy3、Hy4-preview 的官方配置已停用（权重 0），没有有效公开倍
 - **登录页**：上游返回登录页时映射为 401 + 重新登录提示；其它 HTML 仍按 502 处理。
 - **上下文声明**：`limit.context` 取 `min(模型窗口, trim 预算/2)`；默认约 10 万 token，`LIGHTHOUSE_CONTEXT_TOKENS` 覆盖值也会被同一预算夹住，不再出现“宿主放行、插件静默截断”。
 - **空闲超时**：首字节 25s；流中 90s 无数据判超时（504），不会无限挂。
-- **action 事件**：首帧之后才出现的 `ask/review` 用 SSE `event: action` 补发，客户端可忽略。
+- **action 通道**：优先看 `X-OrcaTerm-Action` 响应头；首帧之后才出现的 `ask/review` 用 SSE `event: action` 补发。
 - **会话 cid**：按「账号 + agent + 客户端 sessionID」复用；换 sessionID 才换 cid，历史仍走 transcript。
+- **跨冷启动会话**：cid 落盘到 `<STATE_DIR>/sessions.json`（24h、512 条），冷启动仍复用；`LIGHTHOUSE_SESSION_PERSIST=0` 可关闭。
 - **已验证宿主**：magpie `0.1.6649`（2026-12-18 实测 chat/quota/plugin add）。
+- **usage**：宿主网关默认补 `usage` 帧；直连客户端按 `stream_options.include_usage` 决定，可用 `LIGHTHOUSE_USAGE=always|auto|request` 覆盖。
+- **本地文件权限**：`net-state.json` / `pacer.json` / `sessions.json` / debug 日志 `0600`，浏览器 profile 目录 `0700`（Windows 用 icacls）。
+- **超时可调**：`LIGHTHOUSE_TTFB_MS`（默认 25s）、`LIGHTHOUSE_IDLE_MS`（默认 90s）；UA 可用 `LIGHTHOUSE_UA` 覆盖。
+- **控制台登录**：拿到 uin+skey 立即返回 cookie，不再空等“铸 session”（实测铸不出）；导入只读 profile，不加载远端页面。
+- **扫码页懒加载**：`authorize()` 立刻返回，微信配置在页面打开后通过 `/config` 拉取。
+- **Rainbow 候选**：官方选择器里的未知模型只在调试日志里提示，不会自动进路由目录。
 
 ## 使用说明
 
