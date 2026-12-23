@@ -6,41 +6,27 @@ OpenCode & Magpie provider plugin for **Baidu DuMate（百度搭子，qianfan �
 `dumate/model-text`（智能路由）等模型，调用消耗 DuMate 积分。
 企业版（企业工作台账号）同样支持，见下文「企业版」。
 
-## 致谢：0.3.0 的问题发现与方案来源
+## 当前版本：0.6.0（2026-12-23）
 
-本插件 0.2.1 及更早版本有一个**只在非 Windows 上暴露**的缺陷，是公众号
-**「HelloRanceLee」（作者 RanceLee）** 在 2026-11-13 的文章
-[《一分钱购百度搭子月卡，可以无限叠加！可用 DS V4.1F 等模型》](https://mp.weixin.qq.com/s?__biz=MzU2NzcwOTQyMQ==&mid=2247486099&idx=1&sn=94e83c5a14f73b6ec99cf1df29ffe188)
-中首先指出、并给出完整解决思路的：
+本次已把社区 **11 个 PR / 13 个 issue** 全部整合进 `main`，主要包括：
 
-> 「不过这个插件有点问题，就是它只默认搜索 Windows 电脑的状态，我 Mac 桌面版的有问题」
+- **企业版接入**（#20）：企业工作台 Cookie 登录、企业 token 端点隔离、`X-Dumate-Prd-Source: enterprise`；
+- **桌面请求头补齐**（#19）：解决 glm-54 / gpt-6-astra / minimax-m4 的 400 `required headers invalid`；
+- **模型权限过滤**（#24）：按账号 `/models` 清单过滤，403 `model_access_denied` 不再反复撞；
+- **签到版本门禁**（#21）：`dumate-version` + 动态跟随桌面端版本，修复 410105；
+- **合并社区修复**：macOS 登录路径、实时模型目录、别名去重、每日积分包 / 今日用量 / 最近到期、
+  预算钳制与模型路由、多账号顶号、设备头等；
+- **测试与结构**：测试统一收进 `tests/`，发布包只含 11 个运行时文件。
 
-他不只是报了现象。原文附的排查提示词把修复边界写得清清楚楚：确认真实安装位置与登录数据
-（不能只按默认路径猜）、补齐当前操作系统的正确路径并保留自定义路径优先级、按**当前激活账号**
-定位 `opencode.json`、只导入模型元数据并**独立持久化**（卸载 DuMate 后不能把模型清空）、
-区分显示名与真实 API id、不把 `127.0.0.1` 本地代理当成云端 API、卸载独立性必须用
-**新进程重新取 token** 来验证……他还开源了自己的实现
-[RanceLee233/dumate-rance](https://github.com/RanceLee233/dumate-rance)。
-
-本仓库 0.3.0 的跨平台路径识别、真实模型清单导入、快照回退、上下文与推理档位、
-请求地址约束，都是按他发现的问题和提出的方案落地的。
-**感谢 RanceLee 的实测定位、完整思路与公开分享**——尤其是「没测到不许写成通过」
-那几条约束，直接决定了这次修复的验证方式。
-
-| 项目 | 内容 |
-|---|---|
-| 问题发现者 | RanceLee（公众号 HelloRanceLee） |
-| 原文 | [微信公众号 · 2026-11-13](https://mp.weixin.qq.com/s?__biz=MzU2NzcwOTQyMQ==&mid=2247486099&idx=1&sn=94e83c5a14f73b6ec99cf1df29ffe188) |
-| 参考实现 | [RanceLee233/dumate-rance](https://github.com/RanceLee233/dumate-rance)（MIT，派生自本仓库 0.2.1） |
-| 许可证 | 本仓库 MIT，原始版权声明保留在 `LICENSE` |
+完整条目（含 PR / issue 编号）见下方[变更记录](#变更记录)。
 
 ## 功能
 
-- **跨平台桌面登录识别**（0.3.0）：macOS `~/Library/Application Support/qianfan-desktop-app/`、
+- **跨平台桌面登录识别**（0.3.0 起）：macOS `~/Library/Application Support/qianfan-desktop-app/`、
   Windows `%APPDATA%\qianfan-desktop-app\`、Linux `$XDG_CONFIG_HOME/qianfan-desktop-app/`。
   `DUMATE_USER_DATA_DIR` 在任何平台都优先。0.2.1 只拼 `%APPDATA%`，在 Mac / Linux 上
-  该变量为空、退化成相对路径，桌面登录态永远找不到——这正是上面致谢里报告的问题。
-- **真实模型清单**（0.3.0）：从**当前激活账号**的
+  该变量为空、退化成相对路径，桌面登录态永远找不到——这正是 0.3.0 修复的跨平台问题。
+- **真实模型清单**（0.3.0 起）：从**当前激活账号**的
   `<数据目录>/qianfan_desk_xdg/<账号>/config/opencode/opencode.json` 读取
   `provider.QianfanPersonalQuota.models`，只导入 id / 名称 / 上下文与输出上限 / 输入模态，
   排除内部任务路由、mock、OCR、向量与重排入口；对重复 API id 去重。纯元数据快照独立保存在
@@ -219,15 +205,17 @@ magpie plugin options magpie-dumate '{"enterpriseBase":"https://<slug>.dumate.cn
 
 ## 测试
 
+测试全部在 `tests/` 目录（`tests/run-tests.mjs` 是统一入口，`tests/tools/` 放脱敏与验收工具；根目录只放运行时文件）。
+
 ```bash
-node run-tests.mjs --quick   # 27 个离线套件，不联网不耗积分（约 2 分钟）
-node run-tests.mjs           # 全部 39 套件（真实调用网关，消耗少量积分）
-node run-tests.mjs test-smoke test-stress   # 只跑指定套件
-node run-tests.mjs --quick test-unit test-static   # 只跑指定离线套件（秒级）
+node tests/run-tests.mjs --quick   # 27 个离线套件，不联网不耗积分（约 2 分钟）
+node tests/run-tests.mjs           # 全部 39 套件（真实调用网关，消耗少量积分）
+node tests/run-tests.mjs test-smoke test-stress   # 只跑指定套件
+node tests/run-tests.mjs --quick test-unit test-static   # 只跑指定离线套件（秒级）
 ```
 
 > 只改文档/单模块时用最后一行挑套件跑，能秒级得到反馈。
-> 套件数量以 `run-tests.mjs` 的 `OFFLINE`/`ONLINE` 名单为准，本节数字由 `test-docs-audit` 断言把守；
+> 套件数量以 `tests/run-tests.mjs` 的 `OFFLINE`/`ONLINE` 名单为准，本节数字由 `test-docs-audit` 断言把守；
 > 用例数随迭代变化，不写进文档，以 runner 合计行为准。
 
 **换台机器能跑吗？** 离线套件在**任何机器**上都能跑：其中三个（`test-points-audit`、
@@ -293,7 +281,7 @@ node run-tests.mjs --quick test-unit test-static   # 只跑指定离线套件（
    | `model-text` | 智能路由（桌面端同款默认，网关自动选择上游） |
    | `dm-auto-model/text.L0` | Auto L0 路由 |
 
-2. **真实清单**（0.3.0）：当前激活账号 `opencode.json` 里的对话入口，带真实
+2. **真实清单**（0.3.0 起）：当前激活账号 `opencode.json` 里的对话入口，带真实
    `limit.context` / `limit.output` 与输入模态。显示名可能只是别名（例如旧配置的
    `glm-5` 实际调用 `model-text`），插件会把真实 API id 标进名称。
 3. **用户在 magpie 里手动添加的模型与自定义设置**：优先级最高，导入不会覆盖。
@@ -324,11 +312,12 @@ magpie 宿主把你在界面里选的推理档位放在 `X-Magpie-Effort` 请求
 | `dm-auto-model/text.L0` | plain 58 / low 55 / high **47** | ❌ 高档反而更低 |
 | `kimi-k3` | 首测 low 140 / high 241；复测 low **461** / high 305 | ❌ 方向反转，是噪声不是档位 |
 | `deepseek-v4-pro` | 三次重复：low [117,83] / high [97,79] | ❌ 高档 ≤ 低档，无分级证据 |
-| `qwen4-max` | 连**不带任何额外参数**的请求都返回 400 `required headers invalid` | ❌ 上游有本插件不满足的必需头，与档位无关 |
+| `qwen4-max` | 连**不带任何额外参数**的请求都返回 400 `required headers invalid` | ❌ 当时上游有本插件未满足的必需头，与档位无关；0.6.0 已按 issue #19 补齐桌面请求头 |
 
-因此：`glm-53`、`model-text`、`dm-auto-model/text.L0`、`kimi-k3`、`qwen4-max`、
-`deepseek-v4-pro` 一律**不声明档位**，请求一个字节都不改写。它们的默认思考行为
-（glm-53 / model-text 等默认就在思考）不受影响——保持默认反而是最优。
+因此：`glm-53`、`kimi-k3`、`qwen4-max`、`deepseek-v4-pro` 一律**不声明档位**，带档位时
+请求一个字节都不改写。`model-text`、`dm-auto-model/text.L0` 同样不声明档位，但 **0.6.0 起
+作为自动路由默认关闭思考**（见 0.6.0 变更记录与 PR #22；显式 `thinking` / `enable_thinking`
+设置保留），不再属于「零改写」模型。
 
 后续要晋升某个模型，按同一方法补证据（同 prompt 各档位 ≥3 次重复、看
 reasoning_tokens 方向是否稳定），然后只改 `reasoning.mjs` 的 `REASONING` 表——
@@ -521,7 +510,7 @@ TTL 7 天，损坏自愈，分析窗有界 8KB）。只学习不重试：本版�
   （K8/K9）；全部不联网不耗积分。C13/C17 是白名单漂移的双向哨兵。
 - **收尾（代码审查 CR-001/CR-002）**：白名单改为单一事实源——`reasoning.mjs` 导出
   `REASONING` 表，`models.mjs` 导入使用，C19 结构性哨兵禁止再定义第二份副本
-  （原先两处各写一份，加模型时漏改一边会静默失效）；`tools/check-secrets.mjs`
+  （原先两处各写一份，加模型时漏改一边会静默失效）；`tests/tools/check-secrets.mjs`
   的自指豁免改为匹配实际存在的路径标签（原比较的标签从未被任何模式产出，是死守卫）。
 
 ### 0.3.1（2026-12-23 修复签到报「您当前版本无法参加此活动」）
@@ -543,9 +532,10 @@ TTL 7 天，损坏自愈，分析窗有界 8KB）。只学习不重试：本版�
 
 ### 0.3.0（2026-11-13 修复 macOS 登录识别 + 导入真实模型清单）
 
-本轮问题由公众号「HelloRanceLee」作者 **RanceLee** 在当天的文章中发现并提出完整解决方案，
-参考实现见 [RanceLee233/dumate-rance](https://github.com/RanceLee233/dumate-rance)。
-详见开头「致谢」。逐条落地：
+本轮问题由公众号「HelloRanceLee」作者 **RanceLee** 在 2026-11-13 的
+[文章](https://mp.weixin.qq.com/s?__biz=MzU2NzcwOTQyMQ==&mid=2247486099&idx=1&sn=94e83c5a14f73b6ec99cf1df29ffe188)
+中发现并提出完整解决方案，参考实现见
+[RanceLee233/dumate-rance](https://github.com/RanceLee233/dumate-rance)。逐条落地：
 
 - 🔴 **只在 Windows 找登录态**：`desktopUserDataDir()` 原来只拼 `%APPDATA%`，macOS / Linux 上
   该变量为空 → 相对路径 → `auth.json` 永远读不到。改为 `paths.mjs` 按系统分流：
